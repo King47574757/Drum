@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>กลองล่องหน</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai+Looped:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#16101e;--ink:#fbf6ff;--hot:#ffd84d;--sheet:#241a30}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans Thai Looped",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;min-height:44px;border:0;border-radius:10px;background:#ffffff24;padding:0 14px;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+[hidden]{display:none!important}
+#video,#draw{position:fixed;inset:0;width:100%;height:100%}
+#video{object-fit:cover;transform:scaleX(-1);opacity:var(--cam,.5)}
+#draw{pointer-events:none;z-index:3}
+#app{position:relative;z-index:2;height:100%;display:flex;flex-direction:column;gap:8px;
+ padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+.bar{display:flex;gap:8px;align-items:center}
+#status{flex:1;font-size:14px;line-height:1.35;text-shadow:0 1px 3px #000}
+#count{font-weight:600;font-size:20px;text-shadow:0 1px 3px #000}
+#kit{position:relative;flex:1;touch-action:none}
+.pad{position:absolute;border-radius:50%;display:grid;place-items:center;text-align:center;font-weight:600;font-size:clamp(13px,2.4vw,18px);
+ border:3px solid var(--c);background:color-mix(in srgb,var(--c) var(--fill,22%),transparent);text-shadow:0 1px 3px #000;
+ opacity:var(--ghost,1);transition:transform .12s,background .25s}
+.pad.cym{border-style:double;border-width:6px}
+.pad.hit{--fill:85%;transform:scale(.94);transition:none}
+#start{position:fixed;inset:0;z-index:5;background:var(--bg);overflow:auto;display:grid;place-items:center;padding:24px}
+#start div{max-width:430px}
+h1{font-size:34px;line-height:1.2;margin:0 0 12px}
+ol{padding-left:1.3em;margin:0 0 20px}li{margin-bottom:8px}
+.go{background:var(--hot);color:#16101e;font-weight:600;width:100%;min-height:52px}
+#touch{width:100%;margin-top:8px}
+.small{font-size:14px;opacity:.85}
+#err{color:#ffb4a6;font-weight:500}
+#sheet{position:fixed;z-index:6;left:0;right:0;bottom:0;background:var(--sheet);border-radius:18px 18px 0 0;padding:18px 18px max(18px,env(safe-area-inset-bottom));max-height:90%;overflow:auto}
+#sheet p{margin:0 0 6px;font-weight:500}
+.seg{display:flex;gap:6px;margin-bottom:16px}.seg button{flex:1;padding:0 6px}
+.seg [aria-pressed=true]{background:var(--hot);color:#16101e;font-weight:600}
+input[type=range]{width:100%;height:44px;margin:0 0 10px;accent-color:var(--hot)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<video id="video" playsinline muted autoplay></video>
+<div id="app">
+  <div class="bar"><span id="status" role="status">แตะกลองเพื่อลองเสียง</span><span id="count" aria-label="จำนวนครั้งที่ตี">0</span><button id="opt">ตั้งค่า</button></div>
+  <div id="kit"></div>
+</div>
+<canvas id="draw"></canvas>
+
+<section id="start"><div>
+  <h1>กลองล่องหน</h1>
+  <ol>
+    <li>ตั้งมือถือแนวนอนพิงไว้ ถอยห่างให้กล้องหน้าเห็นมือทั้งสองข้าง</li>
+    <li>วงกลมตรงกลางฝ่ามือคือหัวไม้กลอง เล็งไว้เหนือกลองที่อยากตี</li>
+    <li>ฟาดมือลงแล้วหยุดเหมือนตีกลองจริง ยิ่งฟาดเร็วเสียงยิ่งดัง</li>
+  </ol>
+  <p id="err" role="alert" hidden></p>
+  <button class="go" id="go">เปิดกล้องหน้า</button>
+  <button id="touch">ลองแบบแตะจอก่อน</button>
+  <p class="small">เปิดเสียงและปิดโหมดเงียบก่อนเล่น ภาพจากกล้องประมวลผลในเครื่องนี้ ไม่ถูกส่งหรือบันทึก</p>
+</div></section>
+
+<section id="sheet" hidden>
+  <p><label for="sens">ต้องฟาดแรงแค่ไหนถึงดัง</label></p><input id="sens" type="range" min="2.5" max="9" step="0.5">
+  <p><label for="vol">ความดัง</label></p><input id="vol" type="range" min="0.2" max="1.5" step="0.05">
+  <p>ความชัดของกลอง</p><div class="seg" data-k="ghost"><button data-v="0.15">จาง</button><button data-v="0.5">กลาง</button><button data-v="1">ชัด</button></div>
+  <p>ภาพจากกล้อง</p><div class="seg" data-k="cam"><button data-v="0">ซ่อน</button><button data-v="0.5">หรี่</button><button data-v="1">เต็ม</button></div>
+  <button id="back" style="width:100%;margin-bottom:8px">กลับไปหน้าเปิดกล้อง</button>
+  <button class="go" id="close">เสร็จ</button>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const LIB = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+/* ---------- ตั้งค่า ---------- */
+const cfg = {sens: '4.5', vol: '0.9', ghost: '1', cam: '0.5'};
+try { Object.assign(cfg, JSON.parse(localStorage.getItem('airdrums') || '{}')); } catch {}
+function applyCfg() {
+  document.body.style.setProperty('--ghost', cfg.ghost);
+  document.body.style.setProperty('--cam', cfg.cam);
+  $('sens').value = cfg.sens; $('vol').value = cfg.vol;
+  document.querySelectorAll('.seg button').forEach(b =>
+    b.setAttribute('aria-pressed', cfg[b.parentNode.dataset.k] === b.dataset.v));
+  if (master) master.gain.value = +cfg.vol;
+  try { localStorage.setItem('airdrums', JSON.stringify(cfg)); } catch {}
+}
+
+/* ---------- ชุดกลอง: ตำแหน่งเป็น % ของพื้นที่ ---------- */
+const PADS = [
+  {id: 'hat',   name: 'ไฮแฮต',    c: '#ffd84d', cym: 1, x: 2,  y: 4,  w: 25, h: 32},
+  {id: 'crash', name: 'แครช',     c: '#ffb347', cym: 1, x: 73, y: 2,  w: 25, h: 32},
+  {id: 'tom1',  name: 'ทอม 1',    c: '#7ad3ff', x: 30, y: 8,  w: 19, h: 28},
+  {id: 'tom2',  name: 'ทอม 2',    c: '#6aa8ff', x: 51, y: 8,  w: 19, h: 28},
+  {id: 'snare', name: 'สแนร์',    c: '#ff6b8b', x: 8,  y: 44, w: 27, h: 38},
+  {id: 'floor', name: 'ฟลอร์ทอม', c: '#b48cff', x: 65, y: 44, w: 27, h: 38},
+  {id: 'kick',  name: 'กระเดื่อง', c: '#5ee0a0', x: 37, y: 52, w: 26, h: 44}
+];
+$('kit').innerHTML = PADS.map(p =>
+  `<div class="pad${p.cym ? ' cym' : ''}" id="p-${p.id}" style="--c:${p.c};left:${p.x}%;top:${p.y}%;width:${p.w}%;height:${p.h}%">${p.name}</div>`).join('');
+function padAt(x, y, loose) {
+  const b = $('kit').getBoundingClientRect();
+  let best = null, bd = loose ? 1.7 : 1;
+  for (const p of PADS) {
+    const cx = b.left + (p.x + p.w / 2) / 100 * b.width, cy = b.top + (p.y + p.h / 2) / 100 * b.height;
+    const d = ((x - cx) / (p.w / 200 * b.width)) ** 2 + ((y - cy) / (p.h / 200 * b.height)) ** 2;
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+
+/* ---------- เสียงกลอง สังเคราะห์ในเครื่อง ---------- */
+let audio, master, noise;
+function initAudio() {
+  if (audio) { audio.resume(); return; }
+  try {
+    audio = new (window.AudioContext || window.webkitAudioContext)({latencyHint: 'interactive'});
+    master = audio.createGain(); master.gain.value = +cfg.vol;
+    const comp = audio.createDynamicsCompressor();
+    master.connect(comp).connect(audio.destination);
+    noise = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    audio.resume();
+  } catch {}
+}
+function env(g, t, peak, dur) {
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+}
+function tone(t, f0, f1, dur, peak, type = 'sine') {
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * .5);
+  env(g, t, peak, dur); o.connect(g).connect(master); o.start(t); o.stop(t + dur + .02);
+}
+function hiss(t, type, freq, q, dur, peak) {
+  const s = audio.createBufferSource(), f = audio.createBiquadFilter(), g = audio.createGain();
+  s.buffer = noise; f.type = type; f.frequency.value = freq; f.Q.value = q;
+  env(g, t, peak, dur); s.connect(f).connect(g).connect(master); s.start(t, Math.random()); s.stop(t + dur + .02);
+}
+const SOUND = {
+  kick:  (t, v) => { tone(t, 160, 45, .45, 1.2 * v); hiss(t, 'lowpass', 1500, 1, .02, .3 * v); },
+  snare: (t, v) => { tone(t, 220, 160, .12, .5 * v, 'triangle'); hiss(t, 'highpass', 1200, .7, .22, .7 * v); },
+  hat:   (t, v) => hiss(t, 'highpass', 7500, .8, .06, .45 * v),
+  crash: (t, v) => { hiss(t, 'highpass', 3500, .5, 1.6, .5 * v); hiss(t, 'bandpass', 6000, 1, .8, .3 * v); },
+  tom1:  (t, v) => tone(t, 240, 170, .35, .9 * v),
+  tom2:  (t, v) => tone(t, 180, 125, .4, .9 * v),
+  floor: (t, v) => tone(t, 120, 80, .55, 1 * v)
+};
+let hits = 0;
+function strike(p, v) {
+  if (audio) try { SOUND[p.id](audio.currentTime + .005, Math.max(.25, Math.min(1, v))); } catch {}
+  const el = $('p-' + p.id);
+  el.classList.remove('hit'); void el.offsetWidth; el.classList.add('hit');
+  clearTimeout(el.t); el.t = setTimeout(() => el.classList.remove('hit'), 90);
+  $('count').textContent = ++hits;
+  rings.push({x: el.offsetLeft + el.offsetWidth / 2 + $('kit').getBoundingClientRect().left,
+              y: el.offsetTop + el.offsetHeight / 2 + $('kit').getBoundingClientRect().top,
+              rx: el.offsetWidth / 2, ry: el.offsetHeight / 2, c: p.c, t: performance.now()});
+}
+
+/* ---------- มือ → การตี ---------- */
+// จุดกลางฝ่ามือ (โคนนิ้วกลาง) เป็นหัวไม้กลอง
+// ตีเมื่อมือพุ่งลงเร็ว แล้วชะลอหรือเด้งกลับ เหมือนกระทบหนังกลอง
+const video = $('video'), canvas = $('draw'), ctx = canvas.getContext('2d');
+const hands = new Map(), rings = [];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+function toScreen(p) {
+  const W = innerWidth, H = innerHeight, vw = video.videoWidth || W, vh = video.videoHeight || H;
+  const s = Math.max(W / vw, H / vh);
+  return {x: W / 2 - (p.x - .5) * vw * s, y: H / 2 + (p.y - .5) * vh * s};
+}
+function onHands(list, now) {
+  const seen = new Set();
+  for (const {id, pts} of list) {
+    const p = pts.map(toScreen), head = p[9];
+    let h = hands.get(id);
+    if (!h) hands.set(id, h = {x: head.x, y: head.y, v: 0, peak: 0, peakAt: 0, last: now, cool: 0, trail: []});
+    seen.add(id);
+    const dt = Math.max(.012, (now - h.last) / 1000);
+    const size = Math.max(dist(p[0], p[9]), 30);
+    const raw = (head.y - h.y) / dt / size;          // ความเร็วลง หน่วย "ความยาวฝ่ามือต่อวินาที"
+    // กระโดดไกลผิดปกติในเฟรมเดียว = จับมือพลาด ไม่นับเป็นการตี
+    if (Math.abs(raw) > 45) { h.v = 0; h.peak = 0; } else h.v = h.v * .35 + raw * .65;
+    h.x = head.x; h.y = head.y; h.last = now; h.p = p; h.size = size;
+    h.trail.push({x: head.x, y: head.y}); if (h.trail.length > 6) h.trail.shift();
+    const thr = +cfg.sens;
+    if (h.v > h.peak) { h.peak = h.v; h.peakAt = now; }
+    if (h.peak > thr && (h.v < h.peak * .35 || now - h.peakAt > 140) && now > h.cool) {
+      const pad = padAt(h.x, h.y, true);
+      if (pad) strike(pad, .3 + (h.peak - thr) / (thr * 2.2));
+      h.cool = now + 90; h.peak = 0;
+    }
+    if (h.v < thr * .3 && now - h.peakAt > 140) h.peak = Math.max(0, h.v);
+  }
+  for (const [id, h] of hands) if (!seen.has(id) && now - h.last > 250) hands.delete(id);
+}
+
+const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function paint(now) {
+  const d = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+  if (canvas.width !== Math.round(W * d) || canvas.height !== Math.round(H * d)) { canvas.width = Math.round(W * d); canvas.height = Math.round(H * d); }
+  ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, W, H);
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const g = rings[i], k = (now - g.t) / 350;
+    if (k > 1) { rings.splice(i, 1); continue; }
+    ctx.globalAlpha = 1 - k; ctx.strokeStyle = g.c; ctx.lineWidth = 6 * (1 - k);
+    ctx.beginPath(); ctx.ellipse(g.x, g.y, g.rx * (1 + k * .25), g.ry * (1 + k * .25), 0, 0, 7); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  for (const h of hands.values()) {
+    ctx.strokeStyle = '#ffffff55'; ctx.lineWidth = 2; ctx.beginPath();
+    for (const [a, b] of BONES) { ctx.moveTo(h.p[a].x, h.p[a].y); ctx.lineTo(h.p[b].x, h.p[b].y); }
+    ctx.stroke();
+    ctx.strokeStyle = '#ffd84d88'; ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.beginPath();
+    h.trail.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.stroke();
+    const over = padAt(h.x, h.y, true), charge = Math.min(1, Math.max(0, h.v) / +cfg.sens);
+    ctx.fillStyle = over ? over.c : '#fff';
+    ctx.beginPath(); ctx.arc(h.x, h.y, 10 + charge * 8, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#000a'; ctx.lineWidth = 2; ctx.stroke();
+  }
+}
+
+/* ---------- กล้องและตัวจับมือ ---------- */
+let landmarker, lastFrame = -1, running = false, shown = null;
+const say = s => { if (s !== shown) { shown = s; $('status').textContent = s; } };
+async function loadModel() {
+  const {FilesetResolver, HandLandmarker} = await import(LIB + '/vision_bundle.mjs');
+  const files = await FilesetResolver.forVisionTasks(LIB + '/wasm');
+  const make = delegate => HandLandmarker.createFromOptions(files, {
+    baseOptions: {modelAssetPath: MODEL, delegate}, runningMode: 'VIDEO', numHands: 2,
+    minHandDetectionConfidence: .5, minHandPresenceConfidence: .5, minTrackingConfidence: .5});
+  try { return await make('GPU'); } catch { return await make('CPU'); }
+}
+function loop() {
+  const now = performance.now();
+  if (running && video.readyState >= 2 && video.currentTime !== lastFrame) {
+    lastFrame = video.currentTime;
+    try {
+      const res = landmarker.detectForVideo(video, now), used = {};
+      const names = res.handedness || res.handednesses || [];
+      onHands(res.landmarks.map((pts, i) => {
+        let id = names[i]?.[0]?.categoryName || 'h'; if (used[id]) id += '2'; used[id] = 1;
+        return {id, pts};
+      }), now);
+      say(res.landmarks.length ? 'ฟาดมือลงแล้วหยุด เหมือนตีกลองจริง' : 'ถอยห่างให้กล้องเห็นมือ');
+    } catch (e) { console.error(e); say('จับมือไม่สำเร็จ ลองโหลดหน้าใหม่'); }
+  }
+  paint(now);
+  requestAnimationFrame(loop);
+}
+const lock = () => navigator.wakeLock?.request('screen').catch(() => {});
+async function begin() {
+  initAudio();
+  if (running) { $('start').hidden = true; return; }
+  const go = $('go'), err = $('err'); let stream;
+  err.hidden = true; go.disabled = true;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw {name: 'Insecure'};
+    go.textContent = 'กำลังเปิดกล้อง…';
+    stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: 'user', width: {ideal: 640}, height: {ideal: 480}, frameRate: {ideal: 60}}});
+    video.srcObject = stream; await video.play();
+    go.textContent = 'กำลังโหลดตัวจับมือ…';
+    landmarker ||= await loadModel();
+    running = true; $('start').hidden = true; lock();
+  } catch (e) {
+    console.error(e); stream?.getTracks().forEach(t => t.stop()); video.srcObject = null;
+    err.textContent = {
+      Insecure: 'เปิดกล้องจากตรงนี้ไม่ได้ ต้องเปิดหน้านี้ผ่านลิงก์ https ใน Chrome หรือ Safari',
+      NotAllowedError: 'ยังไม่ได้รับอนุญาตให้ใช้กล้อง เปิดสิทธิ์กล้องในการตั้งค่าเบราว์เซอร์แล้วลองใหม่',
+      NotFoundError: 'ไม่พบกล้องในเครื่องนี้',
+      NotReadableError: 'แอปอื่นกำลังใช้กล้องอยู่ ปิดแอปนั้นแล้วลองใหม่'
+    }[e?.name] || 'โหลดตัวจับมือไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วลองใหม่';
+    err.hidden = false;
+  }
+  go.disabled = false; go.textContent = 'เปิดกล้องหน้า';
+}
+
+/* ---------- ปุ่มต่าง ๆ ---------- */
+$('go').onclick = begin;
+$('touch').onclick = () => { initAudio(); $('start').hidden = true; };
+$('kit').addEventListener('pointerdown', e => { e.preventDefault(); initAudio(); const p = padAt(e.clientX, e.clientY); if (p) strike(p, .85); });
+$('opt').onclick = () => { $('sheet').hidden = false; };
+$('close').onclick = () => { $('sheet').hidden = true; };
+$('back').onclick = () => { $('sheet').hidden = true; $('start').hidden = false; };
+$('sens').oninput = e => { cfg.sens = e.target.value; applyCfg(); };
+$('vol').oninput = e => { cfg.vol = e.target.value; applyCfg(); };
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { cfg[b.parentNode.dataset.k] = b.dataset.v; applyCfg(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && running) { lock(); audio?.resume(); video.play().catch(() => {}); } });
+applyCfg(); requestAnimationFrame(loop);
+</script>
+</body>
+</html>
